@@ -1,0 +1,249 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+}
+
+model Profile {
+  id         String   @id @db.Uuid
+  email      String   @unique
+  fullName   String?  @map("full_name")
+  avatarUrl  String?  @map("avatar_url")
+  role       Role     @default(MEMBER)
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  createdBoards   Board[]         @relation("BoardCreator")
+  boardMembers    BoardMember[]
+  createdTasks    Task[]          @relation("TaskCreator")
+  assignedTasks   Task[]          @relation("TaskAssignee")
+  taskComments    TaskComment[]
+  taskAttachments TaskAttachment[]
+  taskWatchers    TaskWatcher[]
+  activities      Activity[]
+  notifications   Notification[]
+
+  @@map("profiles")
+}
+
+model Board {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  title           String
+  description     String?
+  backgroundColor String   @default("#0f172a") @map("background_color")
+  createdBy       String   @map("created_by") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  creator      Profile       @relation("BoardCreator", fields: [createdBy], references: [id], onDelete: Cascade)
+  boardMembers BoardMember[]
+  columns      Column[]
+  activities   Activity[]
+  notifications Notification[]
+
+  @@map("boards")
+}
+
+model BoardMember {
+  id       String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  boardId  String     @map("board_id") @db.Uuid
+  userId   String     @map("user_id") @db.Uuid
+  role     MemberRole @default(MEMBER)
+  joinedAt DateTime   @default(now()) @map("joined_at")
+
+  // Relations
+  board Board   @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  user  Profile @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([boardId, userId])
+  @@map("board_members")
+}
+
+model Column {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  boardId   String   @map("board_id") @db.Uuid
+  title     String
+  position  Int
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  board Board  @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  tasks Task[]
+
+  @@map("columns")
+}
+
+model Task {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  columnId    String    @map("column_id") @db.Uuid
+  title       String
+  description String?
+  priority    Priority  @default(MEDIUM)
+  status      Status    @default(TODO)
+  dueDate     DateTime? @map("due_date")
+  position    Int
+  createdBy   String    @map("created_by") @db.Uuid
+  assignedTo  String?   @map("assigned_to") @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  column          Column           @relation(fields: [columnId], references: [id], onDelete: Cascade)
+  creator         Profile          @relation("TaskCreator", fields: [createdBy], references: [id], onDelete: Cascade)
+  assignee        Profile?         @relation("TaskAssignee", fields: [assignedTo], references: [id], onDelete: SetNull)
+  tags            TaskTag[]
+  comments        TaskComment[]
+  attachments     TaskAttachment[]
+  watchers        TaskWatcher[]
+  activities      Activity[]
+  notifications   Notification[]
+
+  @@map("tasks")
+}
+
+model TaskTag {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  taskId    String   @map("task_id") @db.Uuid
+  name      String
+  color     String   @default("#6b7280")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  // Relations
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@map("task_tags")
+}
+
+model TaskComment {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  taskId    String   @map("task_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  content   String
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  task Task    @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  user Profile @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("task_comments")
+}
+
+model TaskAttachment {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  taskId     String   @map("task_id") @db.Uuid
+  fileName   String   @map("file_name")
+  fileUrl    String   @map("file_url")
+  fileSize   Int?     @map("file_size")
+  fileType   String?  @map("file_type")
+  uploadedBy String   @map("uploaded_by") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  // Relations
+  task     Task    @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  uploader Profile @relation(fields: [uploadedBy], references: [id], onDelete: Cascade)
+
+  @@map("task_attachments")
+}
+
+model TaskWatcher {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  taskId    String   @map("task_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+
+  // Relations
+  task Task    @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  user Profile @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([taskId, userId])
+  @@map("task_watchers")
+}
+
+model Activity {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  boardId   String   @map("board_id") @db.Uuid
+  taskId    String?  @map("task_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  action    String
+  details   Json?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  // Relations
+  board Board    @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  task  Task?    @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  user  Profile  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("activities")
+}
+
+model Notification {
+  id            String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId        String            @map("user_id") @db.Uuid
+  title         String
+  message       String
+  type          NotificationType  @default(INFO)
+  read          Boolean           @default(false)
+  relatedTaskId String?           @map("related_task_id") @db.Uuid
+  relatedBoardId String?          @map("related_board_id") @db.Uuid
+  createdAt     DateTime          @default(now()) @map("created_at")
+
+  // Relations
+  user         Profile @relation(fields: [userId], references: [id], onDelete: Cascade)
+  relatedTask  Task?   @relation(fields: [relatedTaskId], references: [id], onDelete: Cascade)
+  relatedBoard Board?  @relation(fields: [relatedBoardId], references: [id], onDelete: Cascade)
+
+  @@map("notifications")
+}
+
+// Enums
+enum Role {
+  ADMIN
+  MEMBER
+  VIEWER
+
+  @@map("role")
+}
+
+enum MemberRole {
+  ADMIN
+  MEMBER
+  VIEWER
+
+  @@map("member_role")
+}
+
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+
+  @@map("priority")
+}
+
+enum Status {
+  TODO
+  IN_PROGRESS
+  DONE
+
+  @@map("status")
+}
+
+enum NotificationType {
+  INFO
+  SUCCESS
+  WARNING
+  ERROR
+
+  @@map("notification_type")
+}
